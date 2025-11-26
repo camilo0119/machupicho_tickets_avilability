@@ -1,0 +1,122 @@
+import time
+import os
+import sys
+import smtplib
+from email.message import EmailMessage
+from playwright.sync_api import sync_playwright
+
+# --- CONFIGURATION ---
+TARGET_DATE = "10/01/2026"  # DD/MM/YYYY
+REQUIRED_TICKETS = 2
+# Check interval in seconds (only used if running in loop mode)
+CHECK_INTERVAL = 3600 
+
+# Environment variables are better for servers
+EMAIL_SENDER = os.environ.get("EMAIL_SENDER", "camilo0119@gmail.com")
+EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD", "pawa gpls pcsj beou")
+EMAIL_RECEIVER = os.environ.get("EMAIL_RECEIVER", "camilo0119@gmail.com")
+
+def send_email_notification(subject, body):
+    """Envía una notificación por correo electrónico."""
+    if "tu_correo" in EMAIL_SENDER or not EMAIL_PASSWORD:
+        print("⚠️ Configuración de correo no establecida o inválida.")
+        return
+
+    msg = EmailMessage()
+    msg.set_content(body)
+    msg['Subject'] = subject
+    msg['From'] = EMAIL_SENDER
+    msg['To'] = EMAIL_RECEIVER
+
+    try:
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465) as smtp:
+            smtp.login(EMAIL_SENDER, EMAIL_PASSWORD)
+            smtp.send_message(msg)
+        print("✅ ¡Correo enviado exitosamente!")
+    except Exception as e:
+        print(f"❌ Error enviando correo: {e}")
+
+def check_availability():
+    with sync_playwright() as p:
+        # Headless=True for servers/background
+        browser = p.chromium.launch(headless=True)
+        page = browser.new_page()
+        
+        try:
+            print(f"🔍 Verificando disponibilidad para {TARGET_DATE}...")
+            page.goto("https://tuboleto.cultura.pe/llaqta_machupicchu", timeout=60000)
+            
+            # Esperar a que cargue el botón del calendario
+            page.wait_for_selector("button[aria-label='Open calendar']", timeout=30000)
+            page.click("button[aria-label='Open calendar']")
+            
+            # Lógica para navegar al mes correcto
+            target_day, target_month, target_year = TARGET_DATE.split('/')
+            
+            # Intentar navegar hasta el año/mes deseado
+            while True:
+                period_btn = page.locator("button.mat-calendar-period-button")
+                period_text = period_btn.text_content().strip().upper() # Ej: "NOV. 2025"
+                
+                meses_es = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"]
+                mes_target_str = meses_es[int(target_month) - 1]
+
+                if target_year in period_text and mes_target_str in period_text:
+                    break
+                
+                next_btn = page.locator("button.mat-calendar-next-button")
+                if next_btn.is_enabled():
+                    next_btn.click()
+                    time.sleep(0.5)
+                else:
+                    print(f"⚠️ Aún no se puede navegar a {target_month}/{target_year}. El calendario está cerrado.")
+                    return False
+
+            # Seleccionar el día
+            day_cell = page.locator(f"button.mat-calendar-body-cell:has-text(' {int(target_day)} ')")
+            
+            if day_cell.count() > 0:
+                day_cell.first.click()
+            else:
+                print(f"⚠️ El día {target_day} no aparece habilitado.")
+                return False
+            
+            # Seleccionar Circuito y Ruta
+            print("📅 Fecha seleccionada. Eligiendo circuito...")
+            page.click("mat-select#mat-select-0")
+            page.locator("mat-option").first.click()
+            time.sleep(1)
+            
+            page.click("mat-select#mat-select-2")
+            page.locator("mat-option").first.click()
+            
+            # Esperar a que cargue la disponibilidad
+            time.sleep(3)
+            
+            # Aquí asumimos éxito si llegamos a este punto
+            msg = f"¡El calendario para {TARGET_DATE} parece estar abierto! Revisa la página: https://tuboleto.cultura.pe/llaqta_machupicchu"
+            print(msg)
+            send_email_notification("¡Alerta Machu Picchu!", msg)
+            return True
+
+        except Exception as e:
+            print(f"❌ Ocurrió un error durante la verificación: {e}")
+            return False
+        finally:
+            browser.close()
+
+if __name__ == "__main__":
+    # Check if running in "single run" mode (good for Cron/GitHub Actions)
+    if len(sys.argv) > 1 and sys.argv[1] == "--once":
+        print("🚀 Ejecutando una sola vez...")
+        check_availability()
+    else:
+        print("🤖 Iniciando Bot de Monitoreo (Bucle Infinito)...")
+        print(f"Revisando cada {CHECK_INTERVAL} segundos.")
+        while True:
+            found = check_availability()
+            if found:
+                print("🎉 ¡Objetivo encontrado! Deteniendo bot.")
+                break
+            print(f"⏳ Esperando {CHECK_INTERVAL} segundos...")
+            time.sleep(CHECK_INTERVAL)
