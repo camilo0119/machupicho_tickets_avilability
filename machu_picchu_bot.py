@@ -82,12 +82,20 @@ def check_availability():
                     return False
 
             # Seleccionar el día
-            day_cell = page.locator(f"button.mat-calendar-body-cell:has-text(' {int(target_day)} ')")
+            # Usamos .first porque a veces pueden aparecer duplicados fantasmas en transiciones
+            day_cell = page.locator(f"button.mat-calendar-body-cell:has-text(' {int(target_day)} ')").first
             
             if day_cell.count() > 0:
-                day_cell.first.click()
+                # Verificar si está habilitado antes de hacer click
+                # El log de error mostró que tiene la clase 'mat-calendar-body-disabled'
+                class_attr = day_cell.get_attribute("class") or ""
+                if "mat-calendar-body-disabled" in class_attr:
+                    print(f"🔒 El día {TARGET_DATE} aparece en el calendario pero está BLOQUEADO (Aún no a la venta).")
+                    return False
+                
+                day_cell.click()
             else:
-                print(f"⚠️ El día {target_day} no aparece habilitado.")
+                print(f"⚠️ El día {target_day} no aparece en el calendario.")
                 return False
             
             # Seleccionar Circuito y Ruta
