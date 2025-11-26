@@ -16,7 +16,7 @@ Este bot verifica automáticamente la disponibilidad de entradas para Machu Picc
     Puedes editar el archivo `machu_picchu_bot.py` directamente o configurar las variables de entorno para tu correo.
 4.  **Ejecutar el bot**:
     ```bash
-    python machu_picchu_bot.py
+    ./venv/bin/python machu_picchu_bot.py --once
     ```
     El bot se ejecutará en un bucle infinito, revisando cada hora.
 
