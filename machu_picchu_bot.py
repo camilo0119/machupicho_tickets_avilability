@@ -4,6 +4,10 @@ import sys
 import smtplib
 from email.message import EmailMessage
 from playwright.sync_api import sync_playwright
+from dotenv import load_dotenv
+
+# Cargar variables del archivo .env (si existe)
+load_dotenv()
 
 # --- CONFIGURATION ---
 TARGET_DATE = "10/01/2026"  # DD/MM/YYYY
@@ -12,27 +16,32 @@ REQUIRED_TICKETS = 2
 CHECK_INTERVAL = 3600 
 
 # Environment variables are better for servers
-EMAIL_SENDER = os.environ.get("EMAIL_SENDER", "camilo0119@gmail.com")
-EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD", "pawa gpls pcsj beou")
-EMAIL_RECEIVER = os.environ.get("EMAIL_RECEIVER", "camilo0119@gmail.com")
+# YA NO hay datos sensibles aquí. El código los buscará en las Variables de Entorno (Secretos)
+EMAIL_SENDER = os.environ.get("EMAIL_SENDER")
+EMAIL_PASSWORD = os.environ.get("EMAIL_PASSWORD")
+# Separa múltiples correos con comas
+EMAIL_RECEIVER = os.environ.get("EMAIL_RECEIVER")
 
 def send_email_notification(subject, body):
-    """Envía una notificación por correo electrónico."""
-    if "tu_correo" in EMAIL_SENDER or not EMAIL_PASSWORD:
-        print("⚠️ Configuración de correo no establecida o inválida.")
+    """Envía una notificación por correo electrónico a múltiples destinatarios."""
+    # Verificamos que las variables existan
+    if not EMAIL_SENDER or not EMAIL_PASSWORD or not EMAIL_RECEIVER:
+        print("⚠️ Configuración de correo faltante. Asegúrate de configurar los Secretos (GitHub) o Variables de Entorno (Local).")
         return
+
+    receivers = [r.strip() for r in EMAIL_RECEIVER.split(',')]
 
     msg = EmailMessage()
     msg.set_content(body)
     msg['Subject'] = subject
     msg['From'] = EMAIL_SENDER
-    msg['To'] = EMAIL_RECEIVER
+    msg['To'] = ", ".join(receivers)
 
     try:
         with smtplib.SMTP_SSL('smtp.gmail.com', 465) as smtp:
             smtp.login(EMAIL_SENDER, EMAIL_PASSWORD)
             smtp.send_message(msg)
-        print("✅ ¡Correo enviado exitosamente!")
+        print(f"✅ ¡Correo enviado exitosamente a: {', '.join(receivers)}!")
     except Exception as e:
         print(f"❌ Error enviando correo: {e}")
 
